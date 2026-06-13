@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Think in Kubernetes</title>
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --bg2: #0f1424;
+    --panel: #141a2e;
+    --panel2: #1b2340;
+    --ink: #e8edf7;
+    --muted: #9aa6c4;
+    --line: #283150;
+    --accent: #4d8bff;
+    --accent2: #7c5cff;
+    --good: #2ec98a;
+    --warn: #ffb454;
+    --bad: #ff6b6b;
+    --k8s: #326ce5;
+    --glow: 0 0 0 1px rgba(77,139,255,.25), 0 18px 60px -20px rgba(77,139,255,.45);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    background:
+      radial-gradient(1200px 700px at 80% -10%, rgba(124,92,255,.18), transparent 60%),
+      radial-gradient(1000px 600px at -10% 10%, rgba(50,108,229,.20), transparent 55%),
+      var(--bg);
+    color: var(--ink);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); }
+  code, .mono { font-family: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 22px; }
+
+  /* ---------- Header / Hero ---------- */
+  header.hero {
+    text-align: center;
+    padding: 90px 22px 60px;
+    position: relative;
+    overflow: hidden;
+  }
+  .helm {
+    width: 92px; height: 92px; margin: 0 auto 18px;
+    display: grid; place-items: center;
+    border-radius: 24px;
+    background: linear-gradient(135deg, var(--k8s), var(--accent2));
+    box-shadow: var(--glow);
+    animation: float 5s ease-in-out infinite;
+  }
+  .helm svg { width: 56px; height: 56px; }
+  @keyframes float { 0%,100%{ transform: translateY(0) } 50%{ transform: translateY(-10px) } }
+  header.hero h1 {
+    font-size: clamp(34px, 6vw, 60px);
+    margin: 0 0 10px;
+    letter-spacing: -1.5px;
+    background: linear-gradient(120deg, #fff 10%, #9cc0ff 55%, #c4b5ff 90%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  header.hero p.lead { font-size: clamp(16px, 2.4vw, 21px); color: var(--muted); max-width: 640px; margin: 0 auto; }
+  .pills { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 26px; }
+  .pill { font-size: 13px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.03); color: var(--muted); }
+
+  /* ---------- Sticky nav ---------- */
+  nav.toc {
+    position: sticky; top: 0; z-index: 50;
+    backdrop-filter: blur(12px);
+    background: rgba(10,14,26,.72);
+    border-bottom: 1px solid var(--line);
+  }
+  nav.toc .wrap { display: flex; gap: 6px; overflow-x: auto; padding: 10px 22px; scrollbar-width: none; }
+  nav.toc .wrap::-webkit-scrollbar { display: none; }
+  nav.toc a {
+    white-space: nowrap; font-size: 13px; text-decoration: none; color: var(--muted);
+    padding: 7px 13px; border-radius: 9px; transition: .15s;
+  }
+  nav.toc a:hover { color: var(--ink); background: rgba(255,255,255,.05); }
+
+  /* ---------- Sections ---------- */
+  section { padding: 56px 0 8px; }
+  .eyebrow { color: var(--accent); font-size: 13px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }
+  h2 { font-size: clamp(26px, 4vw, 38px); margin: 6px 0 6px; letter-spacing: -.8px; }
+  h3 { font-size: 21px; margin: 30px 0 8px; }
+  p { color: #d4dcef; }
+  .muted { color: var(--muted); }
+
+  .card {
+    background: linear-gradient(180deg, var(--panel), var(--bg2));
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 22px 24px;
+    margin: 18px 0;
+  }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px){ .grid2 { grid-template-columns: 1fr; } }
+
+  .analogy {
+    border-left: 3px solid var(--accent2);
+    padding: 4px 0 4px 16px;
+    margin: 14px 0;
+    color: #c9b9ff;
+    font-style: italic;
+  }
+  .key {
+    display: inline-block; padding: 2px 8px; border-radius: 6px;
+    background: rgba(77,139,255,.14); border: 1px solid rgba(77,139,255,.3);
+    color: #bcd3ff; font-size: .92em;
+  }
+  pre {
+    background: #0c1120; border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 18px; overflow-x: auto; font-size: 13.5px; line-height: 1.55;
+  }
+  pre .c { color: #6b7aa3; } /* comment */
+  pre .k { color: #7cc4ff; } /* key */
+  pre .s { color: #9be8b0; } /* string */
+  pre .n { color: #ffc777; } /* number */
+
+  .flow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 18px 0; }
+  .node {
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 14px; font-size: 14px; font-weight: 600;
+  }
+  .node small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; }
+  .arrow { color: var(--accent); font-size: 20px; }
+
+  table.cmp { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+  table.cmp th, table.cmp td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.cmp th { color: var(--accent); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+
+  /* ---------- Flashcards ---------- */
+  .deck-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; align-items: center; }
+  .chip {
+    cursor: pointer; user-select: none; font-size: 13px; padding: 7px 13px; border-radius: 999px;
+    border: 1px solid var(--line); background: rgba(255,255,255,.03); color: var(--muted); transition: .15s;
+  }
+  .chip.active { color: #fff; border-color: var(--accent); background: rgba(77,139,255,.18); }
+  .flashwrap { perspective: 1600px; }
+  .flashcard {
+    position: relative; width: 100%; min-height: 230px; cursor: pointer;
+    transform-style: preserve-3d; transition: transform .55s cubic-bezier(.2,.8,.2,1);
+  }
+  .flashcard.flipped { transform: rotateY(180deg); }
+  .face {
+    position: absolute; inset: 0; backface-visibility: hidden;
+    border-radius: 18px; padding: 30px; display: flex; flex-direction: column;
+    justify-content: center; align-items: center; text-align: center;
+    border: 1px solid var(--line);
+  }
+  .face.front { background: linear-gradient(160deg, var(--panel2), var(--panel)); box-shadow: var(--glow); }
+  .face.back { background: linear-gradient(160deg, #16243f, #101a30); transform: rotateY(180deg); }
+  .face .tag { position: absolute; top: 14px; left: 16px; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--accent); }
+  .face .q { font-size: 22px; font-weight: 700; }
+  .face .a { font-size: 16px; color: #d8e2f7; }
+  .face .hint { position: absolute; bottom: 12px; font-size: 11px; color: var(--muted); }
+  .deck-ctrl { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; gap: 12px; }
+  button.btn {
+    cursor: pointer; font-size: 14px; font-weight: 600; padding: 11px 18px; border-radius: 11px;
+    border: 1px solid var(--line); background: var(--panel2); color: var(--ink); transition: .15s;
+  }
+  button.btn:hover { border-color: var(--accent); background: rgba(77,139,255,.14); }
+  button.btn:disabled { opacity: .4; cursor: not-allowed; }
+  .counter { color: var(--muted); font-size: 14px; }
+
+  /* ---------- Quiz ---------- */
+  .quiz-card { background: linear-gradient(180deg, var(--panel), var(--bg2)); border: 1px solid var(--line); border-radius: 18px; padding: 26px; }
+  .qmeta { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+  .qbar { height: 6px; border-radius: 99px; background: var(--panel2); overflow: hidden; margin-bottom: 18px; }
+  .qbar > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .4s; }
+  .qtext { font-size: 20px; font-weight: 700; margin-bottom: 16px; }
+  .opt {
+    display: block; width: 100%; text-align: left; margin: 9px 0; padding: 14px 16px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--panel2); color: var(--ink); cursor: pointer; font-size: 15px; transition: .15s;
+  }
+  .opt:hover:not(.locked) { border-color: var(--accent); }
+  .opt.correct { border-color: var(--good); background: rgba(46,201,138,.14); }
+  .opt.wrong { border-color: var(--bad); background: rgba(255,107,107,.14); }
+  .opt.locked { cursor: default; }
+  .explain { margin-top: 14px; padding: 14px 16px; border-radius: 12px; background: rgba(124,92,255,.10); border: 1px solid rgba(124,92,255,.3); font-size: 14.5px; display: none; }
+  .explain.show { display: block; }
+  .quiz-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; }
+  .score-final { text-align: center; padding: 30px; }
+  .score-final .big { font-size: 56px; font-weight: 800; background: linear-gradient(120deg,#fff,#9cc0ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+
+  footer { text-align: center; padding: 60px 22px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); margin-top: 50px; }
+  .kbd { font-family: monospace; background: #0c1120; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 1px 7px; font-size: 12px; }
+  .callout { border-radius: 12px; padding: 14px 18px; margin: 16px 0; border: 1px solid; }
+  .callout.tip { border-color: rgba(46,201,138,.35); background: rgba(46,201,138,.08); }
+  .callout.warn { border-color: rgba(255,180,84,.35); background: rgba(255,180,84,.08); }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="helm" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6">
+      <path d="M12 2 3 6.5v7L12 18l9-4.5v-7L12 2z"/>
+      <circle cx="12" cy="10" r="3"/>
+      <path d="M12 2v5M3 6.5 9 9M21 6.5 15 9M12 18v-5M5 13l4-2M19 13l-4-2"/>
+    </svg>
+  </div>
+  <h1>Think in Kubernetes</h1>
+  <p class="lead">Not a command cheat-sheet — a way of <em>seeing</em>. The mental models that make every <span class="mono">kubectl</span> command feel obvious instead of magical.</p>
+  <div class="pills">
+    <span class="pill">🧠 Mental models</span>
+    <span class="pill">🃏 Flashcards</span>
+    <span class="pill">❓ Quiz engine</span>
+    <span class="pill">⌨️ Pairs with the katas</span>
+  </div>
+</header>
+
+<nav class="toc">
+  <div class="wrap">
+    <a href="#idea">The One Big Idea</a>
+    <a href="#objects">Objects &amp; etcd</a>
+    <a href="#pod">The Pod</a>
+    <a href="#controllers">Controllers</a>
+    <a href="#labels">Labels &amp; Services</a>
+    <a href="#config">Config &amp; Storage</a>
+    <a href="#resources">Resources &amp; Health</a>
+    <a href="#kubectl">kubectl as senses</a>
+    <a href="#flashcards">🃏 Flashcards</a>
+    <a href="#quiz">❓ Quiz</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+  <!-- 1 -->
+  <section id="idea">
+    <div class="eyebrow">Mental Model 01</div>
+    <h2>The One Big Idea: declare, don't command</h2>
+    <p>Almost everyone arrives at Kubernetes thinking it's a tool you <em>give orders to</em>: "start this container," "restart that one." That framing will fight you the whole way. Kubernetes is the opposite. You describe the <strong>desired state of the world</strong>, hand it over, and walk away. An army of background loops then works tirelessly to make reality match your description — and to <em>keep</em> it matching, forever.</p>
+
+    <div class="analogy">You don't fly the plane. You set the destination, and the autopilot makes thousands of tiny corrections to get there and stay there. Kubernetes is the autopilot; your YAML is the destination.</div>
+
+    <div class="card">
+      <h3 style="margin-top:0">The reconciliation loop — the heartbeat of everything</h3>
+      <p>Every controller in Kubernetes runs the same eternal loop. Internalize this one diagram and 80% of "why did it do that?" answers itself.</p>
+      <div class="flow">
+        <span class="node">Desired state<small>your YAML in etcd</small></span>
+        <span class="arrow">→</span>
+        <span class="node">Observe actual<small>what's really running</small></span>
+        <span class="arrow">→</span>
+        <span class="node">Diff<small>desired − actual</small></span>
+        <span class="arrow">→</span>
+        <span class="node">Act<small>create / delete / update</small></span>
+        <span class="arrow">↺</span>
+      </div>
+      <p class="muted">Deleted a pod by hand? The loop notices actual &lt; desired and makes a new one. This isn't a bug — it's the entire point. <strong>Self-healing is just reconciliation you didn't ask for explicitly.</strong></p>
+    </div>
+
+    <div class="callout tip">💡 <strong>Reframe:</strong> <span class="mono">kubectl apply -f app.yaml</span> doesn't mean "run this." It means <em>"register this as the truth I want; go make it so."</em></div>
+  </section>
+
+  <!-- 2 -->
+  <section id="objects">
+    <div class="eyebrow">Mental Model 02</div>
+    <h2>Everything is an object, and every object has two halves</h2>
+    <p>The cluster's brain is <span class="key">etcd</span>, a database of <strong>objects</strong>. A Pod is an object. A Service is an object. A Deployment, a ConfigMap, a Node — all objects, all rows in the same conceptual table. The API server is the one door in and out of that database; <span class="mono">kubectl</span> just talks to that door over HTTP.</p>
+
+    <p>Every object is split into two parts, and keeping them straight is a superpower:</p>
+    <table class="cmp">
+      <tr><th>spec</th><th>status</th></tr>
+      <tr>
+        <td><strong>What you want.</strong> Written by you. "3 replicas, image nginx:1.27, port 80."</td>
+        <td><strong>What actually is.</strong> Written by the controllers. "2 replicas ready, 1 pending, last error: ImagePullBackOff."</td>
+      </tr>
+    </table>
+    <p>Debugging is almost always the act of comparing these two. <span class="mono">kubectl describe</span> lays them side by side, and the gap between them is your bug.</p>
+    <pre><span class="c"># The shape every object shares</span>
+<span class="k">apiVersion</span>: apps/v1     <span class="c"># which API dialect</span>
+<span class="k">kind</span>: Deployment       <span class="c"># what type of object</span>
+<span class="k">metadata</span>:
+  <span class="k">name</span>: web            <span class="c"># identity + labels live here</span>
+<span class="k">spec</span>:                  <span class="c"># DESIRED — you own this</span>
+  <span class="k">replicas</span>: <span class="n">3</span>
+<span class="k">status</span>:                <span class="c"># ACTUAL — the controller owns this (don't write it)</span>
+  <span class="k">readyReplicas</span>: <span class="n">2</span></pre>
+  </section>
+
+  <!-- 3 -->
+  <section id="pod">
+    <div class="eyebrow">Mental Model 03</div>
+    <h2>The Pod is the atom — and it's cattle, not a pet</h2>
+    <p>A <span class="key">Pod</span> is the smallest thing Kubernetes schedules. Not a container — a Pod. Usually it holds one container, but it can hold several that are so tightly coupled they must share a fate, an IP, and a localhost.</p>
+    <div class="grid2">
+      <div class="card">
+        <h3 style="margin-top:0">What a Pod shares</h3>
+        <ul class="muted">
+          <li>One <strong>network identity</strong> — all containers in the Pod share an IP and reach each other on <span class="mono">localhost</span>.</li>
+          <li>Shared <strong>volumes</strong> — for passing files between containers.</li>
+          <li>A <strong>lifecycle</strong> — they're scheduled, live, and die together.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">Pods are disposable</h3>
+        <p class="muted">A Pod's IP is temporary. Its name (for managed pods) is random. Kill it and a fresh one appears elsewhere with a new IP. <strong>Never depend on a specific Pod.</strong> This disposability is what makes scaling and healing possible.</p>
+      </div>
+    </div>
+    <div class="analogy">Pets have names and you nurse them back to health. Cattle have ear-tags and you replace them. Pods are cattle. The whole system is built on the assumption that any Pod can vanish at any instant.</div>
+    <div class="callout warn">⚠️ Because Pod IPs are ephemeral, you can never hardcode one. That single constraint is <em>why Services exist</em> (Model 05).</div>
+  </section>
+
+  <!-- 4 -->
+  <section id="controllers">
+    <div class="eyebrow">Mental Model 04</div>
+    <h2>Controllers stack: you almost never make a Pod directly</h2>
+    <p>If Pods are disposable, who replaces them? A <strong>controller</strong>. Controllers are the loops from Model 01, each owning one kind of object and obsessively reconciling it. They stack into layers, each adding a capability:</p>
+    <div class="flow">
+      <span class="node">Deployment<small>rollouts &amp; rollbacks</small></span>
+      <span class="arrow">→ owns →</span>
+      <span class="node">ReplicaSet<small>"keep N copies alive"</small></span>
+      <span class="arrow">→ owns →</span>
+      <span class="node">Pod<small>the running thing</small></span>
+    </div>
+    <p>You write a <span class="key">Deployment</span>. It creates a <span class="key">ReplicaSet</span> whose only job is "always exactly N matching Pods." When you change the image, the Deployment creates a <em>new</em> ReplicaSet and shifts Pods from old to new, one careful step at a time — that's a rolling update. Want to undo it? The old ReplicaSet is still there at 0 replicas, waiting. That's a rollback.</p>
+    <table class="cmp">
+      <tr><th>Controller</th><th>Use it for</th></tr>
+      <tr><td><span class="mono">Deployment</span></td><td>Stateless apps — web servers, APIs. The default choice.</td></tr>
+      <tr><td><span class="mono">StatefulSet</span></td><td>Things needing stable identity/storage — databases, queues.</td></tr>
+      <tr><td><span class="mono">DaemonSet</span></td><td>One Pod per Node — log shippers, monitoring agents.</td></tr>
+      <tr><td><span class="mono">Job / CronJob</span></td><td>Run-to-completion tasks and scheduled batches.</td></tr>
+    </table>
+    <div class="callout tip">💡 Rule of thumb: if you typed <span class="mono">kind: Pod</span> by hand in production, you probably want a Deployment. A bare Pod has no one to resurrect it.</div>
+  </section>
+
+  <!-- 5 -->
+  <section id="labels">
+    <div class="eyebrow">Mental Model 05</div>
+    <h2>Labels are the glue; Services are stable front doors</h2>
+    <p>Here's the trick that ties the whole system together: <strong>objects don't reference each other by name or IP. They reference each other by <span class="key">label</span>.</strong> A label is just a key/value tag like <span class="mono">app: web</span>. A <em>selector</em> is a query for that tag.</p>
+    <p>A ReplicaSet doesn't own a list of Pod names — it owns "all Pods matching <span class="mono">app=web</span>." A Service doesn't point at Pod IPs — it points at "whatever Pods match <span class="mono">app=web</span> right now." This loose coupling is why Pods can come and go freely.</p>
+
+    <div class="card">
+      <h3 style="margin-top:0">A Service is a stable name for a moving target</h3>
+      <p>Pods are ephemeral (Model 03), so you need something permanent to talk to. A <span class="key">Service</span> gives you a fixed virtual IP and a DNS name (<span class="mono">web.default.svc</span>) that never changes. Behind it, the set of real Pod IPs — the <strong>Endpoints</strong> — updates automatically as Pods appear and die.</p>
+      <div class="flow">
+        <span class="node">Client<small>just calls "web"</small></span>
+        <span class="arrow">→</span>
+        <span class="node">Service<small>stable IP + DNS</small></span>
+        <span class="arrow">→ selector → </span>
+        <span class="node">Endpoints<small>live Pod IPs</small></span>
+        <span class="arrow">→</span>
+        <span class="node">Pods<small>come &amp; go</small></span>
+      </div>
+      <div class="callout warn">⚠️ The #1 Service bug: the Service's <span class="mono">selector</span> doesn't match the Pods' <span class="mono">labels</span>. Endpoints come up empty, and your traffic goes nowhere — with no error. (You'll fix exactly this in Kata 02.)</div>
+    </div>
+
+    <table class="cmp">
+      <tr><th>Service type</th><th>Reachable from</th></tr>
+      <tr><td><span class="mono">ClusterIP</span> (default)</td><td>Inside the cluster only. Service-to-service.</td></tr>
+      <tr><td><span class="mono">NodePort</span></td><td>A port on every Node's IP. Basic external access.</td></tr>
+      <tr><td><span class="mono">LoadBalancer</span></td><td>A cloud load balancer with a real external IP.</td></tr>
+      <tr><td><span class="mono">Ingress</span> (not a Service)</td><td>HTTP routing by host/path to many Services. Layer 7.</td></tr>
+    </table>
+  </section>
+
+  <!-- 6 -->
+  <section id="config">
+    <div class="eyebrow">Mental Model 06</div>
+    <h2>Keep config and state <em>out</em> of the image</h2>
+    <p>A container image should be a sealed, identical artifact you can run anywhere — dev, staging, prod. So <strong>anything that changes between environments must come from outside the image</strong>, injected at runtime.</p>
+    <div class="grid2">
+      <div class="card">
+        <h3 style="margin-top:0">ConfigMap &amp; Secret</h3>
+        <p class="muted">Non-secret config (URLs, flags, tuning) lives in a <span class="key">ConfigMap</span>. Sensitive values (passwords, tokens) live in a <span class="key">Secret</span>. Both inject into a Pod the same two ways:</p>
+        <ul class="muted">
+          <li>as <strong>environment variables</strong></li>
+          <li>as <strong>files in a mounted volume</strong></li>
+        </ul>
+        <div class="callout warn" style="margin:10px 0 0">⚠️ Reference a key that doesn't exist and the Pod is stuck in <span class="mono">CreateContainerConfigError</span> — it never even starts. (Kata 03.)</div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">Storage: ephemeral vs persistent</h3>
+        <p class="muted">A container's own filesystem dies with it. For data that must <em>survive</em> a Pod, you need a <span class="key">PersistentVolume</span> (PV) — the actual disk — claimed via a <span class="key">PersistentVolumeClaim</span> (PVC) — your request for "10Gi of fast storage."</p>
+        <p class="muted">A <span class="key">StorageClass</span> auto-provisions the disk on demand. Ask for a class that doesn't exist and your PVC sits <span class="mono">Pending</span> forever, and so does the Pod. (Kata 06.)</p>
+      </div>
+    </div>
+    <div class="analogy">The image is the recipe; ConfigMaps, Secrets, and Volumes are the ingredients you hand it in each kitchen. Same recipe, different meal.</div>
+  </section>
+
+  <!-- 7 -->
+  <section id="resources">
+    <div class="eyebrow">Mental Model 07</div>
+    <h2>Resources tell the scheduler the truth; probes tell it you're alive</h2>
+    <div class="grid2">
+      <div class="card">
+        <h3 style="margin-top:0">Requests vs Limits</h3>
+        <p class="muted"><strong>Requests</strong> are what the scheduler uses to find a Node with room — they're a <em>reservation</em>. <strong>Limits</strong> are the hard ceiling the kernel enforces.</p>
+        <ul class="muted">
+          <li>Request too high → no Node fits → Pod stuck <span class="mono">Pending</span>. (Kata 04.)</li>
+          <li>Exceed a memory limit → kernel kills it → <span class="mono">OOMKilled</span>.</li>
+          <li>Exceed a CPU limit → throttled, not killed.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">The three probes</h3>
+        <ul class="muted">
+          <li><strong>Liveness</strong>: "are you wedged?" Fails → restart the container. (Kata 05's cousin.)</li>
+          <li><strong>Readiness</strong>: "ready for traffic?" Fails → pull the Pod out of the Service's Endpoints, but don't kill it. (Kata 05.)</li>
+          <li><strong>Startup</strong>: "still booting?" Protects slow starters from liveness killing them too early.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout tip">💡 The classic puzzle: a Pod shows <span class="mono">Running</span> but gets no traffic. <strong>Running ≠ Ready.</strong> A failing readiness probe yanks it from the Service silently. Always check the <em>Ready</em> column, not just <em>Status</em>.</div>
+  </section>
+
+  <!-- 8 -->
+  <section id="kubectl">
+    <div class="eyebrow">Mental Model 08</div>
+    <h2>kubectl is your senses — and debugging has a fixed order</h2>
+    <p><span class="mono">kubectl</span> isn't a magic wand; it's a thin client over the API server. Everything it does is "read or write an object." Learn the handful of verbs and you can feel your way around any cluster blind.</p>
+    <table class="cmp">
+      <tr><th>Command</th><th>What it's for</th></tr>
+      <tr><td><span class="mono">kubectl get &lt;kind&gt;</span></td><td>List objects + their high-level status. Your radar.</td></tr>
+      <tr><td><span class="mono">kubectl describe &lt;kind&gt; &lt;name&gt;</span></td><td>spec + status + the <strong>Events</strong> log. Where bugs confess.</td></tr>
+      <tr><td><span class="mono">kubectl logs &lt;pod&gt;</span></td><td>The container's stdout/stderr. Add <span class="mono">-f</span> to follow, <span class="mono">--previous</span> for a crashed one.</td></tr>
+      <tr><td><span class="mono">kubectl exec -it &lt;pod&gt; -- sh</span></td><td>A shell inside the container. Inspect from within.</td></tr>
+      <tr><td><span class="mono">kubectl apply -f x.yaml</span></td><td>Declare desired state (the way you should work).</td></tr>
+      <tr><td><span class="mono">kubectl get events --sort-by=.lastTimestamp</span></td><td>The cluster's recent diary. Often the fastest answer.</td></tr>
+    </table>
+    <div class="card">
+      <h3 style="margin-top:0">The universal debugging ladder 🪜</h3>
+      <p>When something's wrong, climb in this order — it works for nearly every failure:</p>
+      <div class="flow">
+        <span class="node">1. get<small>what state is it in?</small></span>
+        <span class="arrow">→</span>
+        <span class="node">2. describe<small>read the Events</small></span>
+        <span class="arrow">→</span>
+        <span class="node">3. logs<small>what did the app say?</small></span>
+        <span class="arrow">→</span>
+        <span class="node">4. exec<small>poke from inside</small></span>
+      </div>
+      <p class="muted">90% of the time, step 2's Events section names your problem in plain English: <span class="mono">ImagePullBackOff</span>, <span class="mono">FailedScheduling: Insufficient memory</span>, <span class="mono">readiness probe failed</span>. Read the Events. Always read the Events.</p>
+    </div>
+    <div class="callout tip">💡 Now go <em>do</em> it. The <span class="mono">katas/</span> folder drops you into six broken clusters — one per model above. Run <span class="mono">./kata list</span> to begin.</div>
+  </section>
+
+  <!-- Flashcards -->
+  <section id="flashcards">
+    <div class="eyebrow">Active Recall</div>
+    <h2>🃏 Flashcards</h2>
+    <p class="muted">Read the prompt, answer it <em>in your head first</em>, then flip. Filter by topic. Click the card or press <span class="kbd">Space</span> to flip, <span class="kbd">→</span> / <span class="kbd">←</span> to move.</p>
+    <div class="deck-bar" id="deckBar"></div>
+    <div class="flashwrap">
+      <div class="flashcard" id="flashcard" tabindex="0">
+        <div class="face front">
+          <span class="tag" id="fcTagF"></span>
+          <div class="q" id="fcQ"></div>
+          <span class="hint">click to flip</span>
+        </div>
+        <div class="face back">
+          <span class="tag" id="fcTagB"></span>
+          <div class="a" id="fcA"></div>
+          <span class="hint">click to flip back</span>
+        </div>
+      </div>
+    </div>
+    <div class="deck-ctrl">
+      <button class="btn" id="fcPrev">← Prev</button>
+      <span class="counter" id="fcCount"></span>
+      <button class="btn" id="fcNext">Next →</button>
+    </div>
+  </section>
+
+  <!-- Quiz -->
+  <section id="quiz">
+    <div class="eyebrow">Check Yourself</div>
+    <h2>❓ Quiz</h2>
+    <p class="muted">Twelve questions drawn from the models above. Pick an answer to see why it's right or wrong. No peeking at the katas. 😉</p>
+    <div class="quiz-card" id="quizCard"></div>
+  </section>
+
+</main>
+
+<footer>
+  Built to pair with the <span class="mono">katas/</span> — theory here, hands-on there.<br/>
+  Serve it lavishly: <span class="kbd">npx lavish-axi</span> in this folder, then open the printed URL. No build step, no dependencies.
+</footer>
+
+<script>
+/* ============================ FLASHCARDS ============================ */
+const CARDS = [
+  { t:"Core", q:"What does `kubectl apply` actually mean?", a:"\"Register this as my desired state and reconcile toward it\" — not \"run this once.\" Controllers keep matching reality to it forever." },
+  { t:"Core", q:"What is the reconciliation loop?", a:"observe actual → diff against desired → act to close the gap → repeat. Every controller runs it; it's the source of self-healing." },
+  { t:"Core", q:"You delete a managed Pod. What happens?", a:"Its controller sees actual < desired and creates a replacement (likely on another node, with a new IP). That's reconciliation, not a bug." },
+  { t:"Objects", q:"spec vs status?", a:"spec = what you want (you write it). status = what actually is (the controller writes it). Debugging = comparing the two." },
+  { t:"Objects", q:"Where does cluster state live, and who guards it?", a:"In etcd. The API server is the single door to it; kubectl just makes HTTP calls to that door." },
+  { t:"Pod", q:"What's the smallest schedulable unit?", a:"A Pod — not a container. A Pod wraps one or more containers that share an IP, localhost, volumes, and a lifecycle." },
+  { t:"Pod", q:"Why must you never hardcode a Pod's IP?", a:"Pods are ephemeral 'cattle' — they're replaced with new IPs at any time. That ephemerality is exactly why Services exist." },
+  { t:"Controllers", q:"Trace the ownership chain for a stateless app.", a:"Deployment → ReplicaSet → Pod. Deployment handles rollouts; ReplicaSet keeps N copies alive; Pod is the running unit." },
+  { t:"Controllers", q:"How does a rollback work mechanically?", a:"The old ReplicaSet still exists, scaled to 0. Rolling back just scales it back up and the new one down." },
+  { t:"Controllers", q:"Which controller for one Pod on every Node?", a:"A DaemonSet — used for node-level agents like log shippers and monitoring." },
+  { t:"Labels", q:"How do objects find each other?", a:"By labels + selectors, never by name or IP. A Service targets 'Pods matching app=web', not specific IPs." },
+  { t:"Labels", q:"A Service works but routes nowhere. First suspect?", a:"Selector ↔ Pod-label mismatch → empty Endpoints. There's no error; traffic just goes nowhere. Check `kubectl get endpoints`." },
+  { t:"Labels", q:"What are Endpoints?", a:"The live list of Pod IPs currently behind a Service. It updates automatically as Pods pass/fail readiness and come/go." },
+  { t:"Networking", q:"ClusterIP vs NodePort vs LoadBalancer?", a:"ClusterIP = internal only (default). NodePort = a port on every node. LoadBalancer = a cloud LB with an external IP." },
+  { t:"Config", q:"Why keep config out of the image?", a:"The image must be one identical artifact across environments. Anything env-specific is injected at runtime via ConfigMap/Secret/Volume." },
+  { t:"Config", q:"ConfigMap vs Secret?", a:"Same injection mechanics (env vars or mounted files); Secret is for sensitive data (base64-encoded, access-controlled). ConfigMap is for plain config." },
+  { t:"Config", q:"Pod stuck in CreateContainerConfigError — likely cause?", a:"It references a ConfigMap/Secret or a key that doesn't exist. The container can't be built, so it never starts." },
+  { t:"Storage", q:"PV vs PVC vs StorageClass?", a:"PV = the actual disk. PVC = your request to claim storage. StorageClass = the template that auto-provisions a PV on demand." },
+  { t:"Storage", q:"PVC stuck Pending — common reason?", a:"It names a StorageClass that doesn't exist (or no provisioner is available), so nothing binds. The Pod stays Pending too." },
+  { t:"Resources", q:"Requests vs Limits?", a:"Requests = reservation the scheduler uses to place the Pod. Limits = hard ceiling the kernel enforces (mem→OOMKill, cpu→throttle)." },
+  { t:"Resources", q:"Pod stuck Pending with 'Insufficient memory' — why?", a:"Its memory request exceeds free capacity on every node. Lower the request (or the scheduler waits for room)." },
+  { t:"Resources", q:"Why does exceeding CPU limit differ from memory?", a:"Over CPU limit → throttled (slowed). Over memory limit → OOMKilled (terminated), because memory can't be reclaimed by slowing down." },
+  { t:"Health", q:"Liveness vs Readiness probe?", a:"Liveness fail → restart the container. Readiness fail → remove from Service Endpoints (no traffic) but keep it running." },
+  { t:"Health", q:"Pod is Running but gets no requests. Why?", a:"Running ≠ Ready. A failing readiness probe silently pulls it from the Service. Check the READY column, not STATUS." },
+  { t:"Health", q:"What problem does a startup probe solve?", a:"It shields slow-booting apps so the liveness probe doesn't kill them before they've finished starting." },
+  { t:"kubectl", q:"The universal debugging ladder?", a:"get (state) → describe (read the Events!) → logs (app output) → exec (poke inside). Events usually name the problem in plain English." },
+  { t:"kubectl", q:"Fastest command to see what just went wrong cluster-wide?", a:"kubectl get events --sort-by=.lastTimestamp — the cluster's recent diary of scheduling, pulls, probe failures, kills." },
+];
+
+const TOPICS = [...new Set(CARDS.map(c => c.t))];
+let activeTopic = "All";
+let deck = CARDS.slice();
+let fcIdx = 0;
+
+const deckBar = document.getElementById("deckBar");
+["All", ...TOPICS].forEach(t => {
+  const el = document.createElement("span");
+  el.className = "chip" + (t === "All" ? " active" : "");
+  el.textContent = t;
+  el.onclick = () => {
+    activeTopic = t;
+    [...deckBar.children].forEach(c => c.classList.toggle("active", c.textContent === t));
+    deck = t === "All" ? CARDS.slice() : CARDS.filter(c => c.t === t);
+    fcIdx = 0; renderCard();
+  };
+  deckBar.appendChild(el);
+});
+
+const flashcard = document.getElementById("flashcard");
+function renderCard() {
+  flashcard.classList.remove("flipped");
+  const c = deck[fcIdx];
+  document.getElementById("fcTagF").textContent = c.t;
+  document.getElementById("fcTagB").textContent = c.t + " · answer";
+  document.getElementById("fcQ").textContent = c.q;
+  document.getElementById("fcA").textContent = c.a;
+  document.getElementById("fcCount").textContent = `${fcIdx + 1} / ${deck.length}`;
+  document.getElementById("fcPrev").disabled = fcIdx === 0;
+  document.getElementById("fcNext").disabled = fcIdx === deck.length - 1;
+}
+flashcard.onclick = () => flashcard.classList.toggle("flipped");
+document.getElementById("fcPrev").onclick = (e) => { e.stopPropagation(); if (fcIdx>0){fcIdx--;renderCard();} };
+document.getElementById("fcNext").onclick = (e) => { e.stopPropagation(); if (fcIdx<deck.length-1){fcIdx++;renderCard();} };
+flashcard.addEventListener("keydown", (e) => {
+  if (e.code === "Space") { e.preventDefault(); flashcard.classList.toggle("flipped"); }
+  if (e.code === "ArrowRight" && fcIdx < deck.length-1) { fcIdx++; renderCard(); }
+  if (e.code === "ArrowLeft" && fcIdx > 0) { fcIdx--; renderCard(); }
+});
+renderCard();
+
+/* ============================== QUIZ ============================== */
+const QUIZ = [
+  { q:"You run `kubectl delete pod web-xyz` on a Pod managed by a Deployment. What happens next?",
+    o:["The app is now permanently down","The ReplicaSet notices actual < desired and creates a replacement","Kubernetes asks you to confirm before recreating","Nothing — delete is delete"],
+    c:1, e:"The ReplicaSet's reconciliation loop sees fewer Pods than desired and spins up a new one. Self-healing is reconciliation in action." },
+  { q:"Which field of an object do YOU own, and which does the controller write?",
+    o:["You write status; controllers write spec","You write both","You write spec; controllers write status","Neither — etcd writes both"],
+    c:2, e:"spec = desired state (yours). status = actual state (the controller's). The gap between them is where bugs live." },
+  { q:"Why should you almost never create a bare `kind: Pod` in production?",
+    o:["Bare Pods are slower","A bare Pod has no controller to recreate it if it dies","Pods can't have labels","The API server rejects them"],
+    c:1, e:"Nothing reconciles a bare Pod. If its node dies, it's just gone. Use a Deployment so a controller keeps it alive." },
+  { q:"What is the correct ownership chain for a typical stateless web app?",
+    o:["Pod → ReplicaSet → Deployment","Deployment → ReplicaSet → Pod","Service → Deployment → Pod","ReplicaSet → Deployment → Pod"],
+    c:1, e:"Deployment manages rollouts → ReplicaSet keeps N alive → Pod runs. Each layer adds one capability." },
+  { q:"A Service exists and Pods are Running, but requests get nothing back and there's no error. First thing to check?",
+    o:["Restart the cluster","Whether the Service selector matches the Pod labels (Endpoints empty?)","The container image tag","Node CPU usage"],
+    c:1, e:"Selector↔label mismatch produces empty Endpoints — traffic silently goes nowhere. `kubectl get endpoints <svc>` reveals it instantly." },
+  { q:"How does a Kubernetes rollback work under the hood?",
+    o:["It re-pulls the old image from a backup","It restores etcd from a snapshot","The previous ReplicaSet (scaled to 0) is scaled back up","It rebuilds the Pod from logs"],
+    c:2, e:"Old ReplicaSets stick around at 0 replicas. Rollback just scales the old one up and the new one down — fast and built-in." },
+  { q:"A Pod is stuck in `CreateContainerConfigError`. Most likely cause?",
+    o:["The node is out of disk","It references a ConfigMap/Secret key that doesn't exist","The image is too large","Readiness probe is failing"],
+    c:1, e:"The kubelet can't assemble the container's env/mounts because a referenced config key is missing, so it never starts." },
+  { q:"A PersistentVolumeClaim is stuck `Pending` and its Pod won't start. Common reason?",
+    o:["The PVC requests a StorageClass that doesn't exist / has no provisioner","PVCs always take 10 minutes","The Pod has no labels","Too many replicas"],
+    c:0, e:"With no matching StorageClass/provisioner, nothing can bind the claim — so the PVC (and the Pod waiting on it) hangs Pending." },
+  { q:"A Pod is stuck `Pending` with event 'Insufficient memory'. What's the fix-direction?",
+    o:["Add a liveness probe","Increase the memory request","Lower the memory request (or free up node capacity)","Change the image tag"],
+    c:2, e:"The scheduler can't find a node with enough free memory to satisfy the *request*. Right-size the request down to fit." },
+  { q:"What's the difference between exceeding a CPU limit and a memory limit?",
+    o:["Both kill the container","CPU over-limit throttles; memory over-limit gets OOMKilled","Memory throttles; CPU kills","Neither has any effect"],
+    c:1, e:"CPU is compressible (just slow it down → throttle). Memory isn't reclaimable that way, so the kernel kills it → OOMKilled." },
+  { q:"A Pod shows STATUS=Running but receives zero traffic through its Service. Best explanation?",
+    o:["The Pod is crashing","Running ≠ Ready: a failing readiness probe pulled it from the Endpoints","The Service was deleted","DNS is down cluster-wide"],
+    c:1, e:"Readiness failure removes the Pod from the Service silently while keeping it running. Always check the READY column, not just STATUS." },
+  { q:"You're debugging an unknown failure. Which command most often names the problem in plain English?",
+    o:["kubectl get pods","kubectl describe pod <name> (read the Events section)","kubectl delete pod","kubectl scale deployment"],
+    c:1, e:"describe shows spec, status, and the Events log — where Kubernetes literally writes 'ImagePullBackOff', 'FailedScheduling', etc." },
+];
+
+let qIdx = 0, score = 0, answered = false;
+const quizCard = document.getElementById("quizCard");
+
+function renderQuiz() {
+  answered = false;
+  const item = QUIZ[qIdx];
+  const pct = Math.round((qIdx) / QUIZ.length * 100);
+  quizCard.innerHTML = `
+    <div class="qmeta"><span>Question ${qIdx + 1} of ${QUIZ.length}</span><span>Score: ${score}</span></div>
+    <div class="qbar"><i style="width:${pct}%"></i></div>
+    <div class="qtext">${item.q}</div>
+    <div id="opts"></div>
+    <div class="explain" id="explain"></div>
+    <div class="quiz-foot">
+      <span class="counter">Pick an answer to continue</span>
+      <button class="btn" id="nextQ" disabled>${qIdx === QUIZ.length - 1 ? "See results →" : "Next question →"}</button>
+    </div>`;
+  const opts = document.getElementById("opts");
+  item.o.forEach((text, i) => {
+    const b = document.createElement("button");
+    b.className = "opt";
+    b.textContent = text;
+    b.onclick = () => choose(i, b);
+    opts.appendChild(b);
+  });
+  document.getElementById("nextQ").onclick = () => {
+    if (qIdx === QUIZ.length - 1) { renderResults(); }
+    else { qIdx++; renderQuiz(); }
+  };
+}
+
+function choose(i, btn) {
+  if (answered) return;
+  answered = true;
+  const item = QUIZ[qIdx];
+  const opts = [...document.querySelectorAll(".opt")];
+  opts.forEach((o, idx) => {
+    o.classList.add("locked");
+    if (idx === item.c) o.classList.add("correct");
+  });
+  if (i === item.c) { score++; }
+  else { btn.classList.add("wrong"); }
+  const ex = document.getElementById("explain");
+  ex.innerHTML = (i === item.c ? "✅ <strong>Correct.</strong> " : "❌ <strong>Not quite.</strong> ") + item.e;
+  ex.classList.add("show");
+  document.querySelector(".qmeta").lastElementChild.textContent = "Score: " + score;
+  document.getElementById("nextQ").disabled = false;
+}
+
+function renderResults() {
+  const pct = Math.round(score / QUIZ.length * 100);
+  let verdict = pct === 100 ? "Flawless. You think in Kubernetes. 🏆"
+    : pct >= 75 ? "Strong mental models. A kata or two and you're dangerous. 💪"
+    : pct >= 50 ? "Good foundation — revisit the models you missed. 📚"
+    : "Worth another pass through the lessons up top. You've got this. 🌱";
+  quizCard.innerHTML = `
+    <div class="score-final">
+      <div class="big">${score} / ${QUIZ.length}</div>
+      <p style="font-size:18px">${verdict}</p>
+      <button class="btn" id="retry">↺ Try again</button>
+    </div>`;
+  document.getElementById("retry").onclick = () => { qIdx = 0; score = 0; renderQuiz(); };
+}
+renderQuiz();
+</script>
+</body>
+</html>

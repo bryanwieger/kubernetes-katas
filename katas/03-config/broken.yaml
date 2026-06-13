@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: greeter-config
+  namespace: katas
+  labels:
+    kata: "03"
+data:
+  # The real key is 'greeting'. Note the spelling.
+  greeting: "Hello from the ConfigMap"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: greeter
+  namespace: katas
+  labels:
+    kata: "03"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: greeter
+  template:
+    metadata:
+      labels:
+        app: greeter
+        kata: "03"
+    spec:
+      containers:
+        - name: greeter
+          image: busybox:1.36
+          command: ["sh", "-c", "echo \"GREETING is: $GREETING\"; sleep 3600"]
+          env:
+            - name: GREETING
+              valueFrom:
+                configMapKeyRef:
+                  name: greeter-config
+                  # 🐛 This key does not exist in the ConfigMap (it's 'greeting').
+                  #    Result: CreateContainerConfigError — the Pod never starts.
+                  key: greetingMessage

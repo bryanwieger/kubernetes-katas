@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hello-web
+  namespace: katas
+  labels:
+    kata: "01"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: hello-web
+  template:
+    metadata:
+      labels:
+        app: hello-web
+        kata: "01"
+    spec:
+      containers:
+        - name: web
+          # 🐛 This image reference cannot be pulled. The tag is wrong.
+          #    Hint: `kubectl -n katas describe pod -l kata=01` shows ImagePullBackOff.
+          image: nginx:1.27-alpinee
+          ports:
+            - containerPort: 80

@@ -1,0 +1,6 @@
+The PVC 'vault-data' is Pending because it asks for storageClassName: fast-ssd,
+which doesn't exist in this cluster.
+See the real classes:  kubectl get storageclass     (minikube provides 'standard')
+See the error:         kubectl -n katas describe pvc vault-data
+In broken.yaml, set storageClassName to 'standard' (or delete the line to use the
+default), then ./kata check 6. The check recreates the claim for you automatically.

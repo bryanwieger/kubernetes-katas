@@ -1,0 +1,6 @@
+The Pod is Pending because its memory REQUEST exceeds every node's capacity.
+Run:  kubectl -n katas describe pod -l kata=04
+Look for: "0/1 nodes are available: Insufficient memory".
+See node capacity:  kubectl describe nodes | grep -A4 Allocatable
+Lower resources.requests.memory (and the limit) in broken.yaml to e.g. 64Mi / 128Mi.
+Then ./kata check 4.

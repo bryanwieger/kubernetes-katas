@@ -1,0 +1,207 @@
+#!/usr/bin/env bash
+#
+#  kata — a hands-on Kubernetes trainer.
+#
+#  Each kata drops a deliberately BROKEN manifest into your cluster. Your job is
+#  to read the symptoms, fix the YAML, and re-check. When the cluster reaches the
+#  desired state, you get a short lesson explaining what you just learned.
+#
+#  Usage:
+#     ./kata list                 show all katas and their current status
+#     ./kata start <n>            apply the broken manifest + show the briefing
+#     ./kata check <n>            re-apply your edits and validate the fix
+#     ./kata hint  <n>            get a nudge
+#     ./kata solve <n>            apply the reference solution (reveal the answer)
+#     ./kata reset [<n>]          tear down one kata (or all of them)
+#     ./kata doctor               verify the cluster + namespace are reachable
+#
+#  The file you edit for kata N lives at:  katas/<N-slug>/broken.yaml
+#
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$HERE/_lib.sh"
+
+# kata number -> directory slug -> short title -> theme
+KATAS=(
+  "01-image|It won't even start|Container images & the Pod lifecycle"
+  "02-service|Nobody's home|Labels, selectors & Services"
+  "03-config|The missing setting|ConfigMaps & environment injection"
+  "04-resources|Pending forever|Resource requests & scheduling"
+  "05-probe|Running but unreachable|Readiness probes & health"
+  "06-storage|Won't bind|PersistentVolumeClaims & StorageClasses"
+)
+
+dir_for()   { for k in "${KATAS[@]}"; do n="${k%%-*}"; [ "$n" = "$1" ] && { echo "${k%%|*}"; return 0; }; done; return 1; }
+title_for() { for k in "${KATAS[@]}"; do n="${k%%-*}"; [ "$n" = "$1" ] && { IFS='|' read -r _ t _ <<<"$k"; echo "$t"; return 0; }; done; }
+theme_for() { for k in "${KATAS[@]}"; do n="${k%%-*}"; [ "$n" = "$1" ] && { IFS='|' read -r _ _ th <<<"$k"; echo "$th"; return 0; }; done; }
+
+normalize() { printf "%02d" "$((10#$1))" 2>/dev/null; }   # "3" or "03" -> "03"
+
+ensure_ns() { kubectl get ns "$NS" >/dev/null 2>&1 || kubectl create ns "$NS" >/dev/null 2>&1; }
+
+require_kata() {
+  local d; d="$(dir_for "$1")" || { fail "No kata numbered '$1'. Try: ./kata list"; exit 1; }
+  echo "$HERE/$d"
+}
+
+# --- status probe: green check if the kata's check.sh currently passes ---
+status_of() {
+  local n="$1" d; d="$(dir_for "$n")" || { echo "?"; return; }
+  if [ ! -d "$HERE/$d" ]; then echo "${DIM}—${RESET}"; return; fi
+  # has it been started? (any object with kata=<n> label)
+  if ! kubectl -n "$NS" get all,pvc,cm -l "kata=$n" 2>/dev/null | grep -q .; then
+    echo "${DIM}not started${RESET}"; return
+  fi
+  if NS="$NS" QUIET=1 CHECK_TIMEOUT=0 bash "$HERE/$d/check.sh" >/dev/null 2>&1; then
+    echo "${GREEN}solved ✓${RESET}"
+  else
+    echo "${YELLOW}in progress${RESET}"
+  fi
+}
+
+cmd_list() {
+  rule
+  printf "%s\n" "${BOLD}  Kubernetes Katas${RESET}   ${DIM}namespace: $NS${RESET}"
+  rule
+  for k in "${KATAS[@]}"; do
+    local n="${k%%-*}"
+    printf "  ${BOLD}%s${RESET}  %-26s ${DIM}%-38s${RESET} %s\n" \
+      "$n" "$(title_for "$n")" "$(theme_for "$n")" "$(status_of "$n")"
+  done
+  rule
+  printf "  Begin with:  ${CYAN}./kata start 1${RESET}\n\n"
+}
+
+show_lesson_file() {  # prints lesson.md, lightly de-marked-down for the terminal
+  local f="$1"
+  sed -e 's/^## /\n'"$BOLD"'/; s/^# /'"$BOLD$CYAN"'/' \
+      -e 's/`\([^`]*\)`/'"$YELLOW"'\1'"$RESET"'/g' \
+      -e "s/\*\*\([^*]*\)\*\*/${BOLD}\1${RESET}/g" \
+      -e "s/$/$RESET/" "$f"
+}
+
+cmd_start() {
+  local n; n="$(normalize "$1")"; local kd; kd="$(require_kata "$n")"
+  ensure_ns
+  rule
+  printf "%s\n" "${BOLD}${MAGENTA}  KATA $n — $(title_for "$n")${RESET}"
+  printf "%s\n" "${DIM}  theme: $(theme_for "$n")${RESET}"
+  rule
+  [ -f "$kd/lesson.md" ] && show_lesson_file "$kd/lesson.md"
+  echo
+  # Snapshot the pristine puzzle once, so `reset <n>` can restore it for re-practice.
+  [ -f "$kd/.orig.yaml" ] || cp "$kd/broken.yaml" "$kd/.orig.yaml"
+  info "Deploying the broken manifest into namespace '$NS'..."
+  apply_kata "$kd" >/dev/null 2>&1
+  echo
+  hint "Investigate it:   ${CYAN}kubectl -n $NS get pods${RESET}"
+  hint "Read the events:  ${CYAN}kubectl -n $NS describe pod -l kata=$n${RESET}"
+  hint "Then EDIT:        ${CYAN}$kd/broken.yaml${RESET}"
+  hint "Re-check:         ${CYAN}./kata check $1${RESET}"
+  echo
+}
+
+apply_kata() {  # honor an optional per-kata apply.sh hook (for immutable resources)
+  local kd="$1"
+  if [ -f "$kd/apply.sh" ]; then
+    NS="$NS" bash "$kd/apply.sh"
+  else
+    kubectl apply -f "$kd/broken.yaml" >/dev/null
+  fi
+}
+
+cmd_check() {
+  local n; n="$(normalize "$1")"; local kd; kd="$(require_kata "$n")"
+  ensure_ns
+  info "Applying your manifest and waiting for the cluster to settle..."
+  apply_kata "$kd" >/dev/null 2>&1
+  echo
+  rule
+  if NS="$NS" CHECK_TIMEOUT="${CHECK_TIMEOUT:-30}" bash "$kd/check.sh"; then
+    rule
+    pass "Kata $n complete — $(title_for "$n")"
+    local nxt; nxt=$(( 10#$n + 1 ))
+    if dir_for "$(normalize "$nxt")" >/dev/null; then
+      printf "  Next up:  ${CYAN}./kata start %s${RESET}\n\n" "$nxt"
+    else
+      printf "  ${GREEN}${BOLD}That was the last kata. You've earned it. 🥋${RESET}\n\n"
+    fi
+    return 0
+  else
+    rule
+    fail "Not solved yet — keep at it."
+    printf "  Stuck?  ${CYAN}./kata hint %s${RESET}   ·   reveal: ${CYAN}./kata solve %s${RESET}\n\n" "$1" "$1"
+    return 1
+  fi
+}
+
+cmd_hint() {
+  local n; n="$(normalize "$1")"; local kd; kd="$(require_kata "$n")"
+  if [ -f "$kd/hint.txt" ]; then
+    rule; printf "%s\n" "${YELLOW}${BOLD}  Hint — Kata $n${RESET}"; rule
+    while IFS= read -r line; do hint "$line"; done < "$kd/hint.txt"; echo
+  else
+    info "No extra hint for this one — re-read the briefing with ./kata start $1"
+  fi
+}
+
+cmd_solve() {
+  local n; n="$(normalize "$1")"; local kd; kd="$(require_kata "$n")"
+  ensure_ns
+  [ -f "$kd/.orig.yaml" ] || cp "$kd/broken.yaml" "$kd/.orig.yaml"
+  info "Revealing the answer: writing the solution into broken.yaml and applying it..."
+  # Put the fix where the edit/check loop will pick it up, so a later `check` passes.
+  cp "$kd/solution.yaml" "$kd/broken.yaml"
+  apply_kata "$kd" >/dev/null 2>&1
+  pass "Solution applied. Run ./kata check $1 to watch it pass."
+  printf "  The fix is now visible in:  ${CYAN}$kd/broken.yaml${RESET}\n"
+  printf "  Restore the puzzle anytime: ${CYAN}./kata reset $1${RESET}\n\n"
+}
+
+cmd_reset() {
+  if [ "${1:-all}" = "all" ]; then
+    info "Tearing down every kata in namespace '$NS'..."
+    kubectl delete ns "$NS" --ignore-not-found --wait=false >/dev/null 2>&1
+    pass "Namespace '$NS' deleted. Run ./kata start 1 to begin fresh."
+  else
+    local n; n="$(normalize "$1")"; local kd; kd="$(dir_for "$n")"
+    info "Tearing down kata $n..."
+    kubectl -n "$NS" delete all,pvc,configmap,secret -l "kata=$n" --ignore-not-found >/dev/null 2>&1
+    # Restore the original broken manifest if we snapshotted it (e.g. after solve/edits).
+    if [ -n "$kd" ] && [ -f "$HERE/$kd/.orig.yaml" ]; then
+      cp "$HERE/$kd/.orig.yaml" "$HERE/$kd/broken.yaml"
+      info "Restored the original puzzle to $kd/broken.yaml"
+    fi
+    pass "Kata $n reset. Run ./kata start $1 to try again."
+  fi
+}
+
+cmd_doctor() {
+  rule; printf "%s\n" "${BOLD}  Cluster doctor${RESET}"; rule
+  if ! kubectl version --client >/dev/null 2>&1; then fail "kubectl not found in PATH."; exit 1; fi
+  pass "kubectl present"
+  if kubectl cluster-info >/dev/null 2>&1; then
+    pass "cluster reachable — context: $(kubectl config current-context 2>/dev/null)"
+  else
+    fail "No cluster reachable. Start one, e.g.:  ${CYAN}minikube start${RESET}  or  ${CYAN}kind create cluster${RESET}"
+    exit 1
+  fi
+  ensure_ns && pass "namespace '$NS' ready"
+  local sc; sc=$(kubectl get storageclass -o jsonpath='{.items[*].metadata.name}' 2>/dev/null)
+  [ -n "$sc" ] && pass "storage classes: $sc" || hint "no StorageClass found — kata 06 needs one (minikube provides 'standard')"
+  echo; pass "All set. ${CYAN}./kata list${RESET}"; echo
+}
+
+usage() { sed -n '3,20p' "$HERE/kata" | sed 's/^#//'; }
+
+case "${1:-list}" in
+  list|ls)          cmd_list ;;
+  start|begin)      shift; cmd_start "${1:?usage: ./kata start <n>}" ;;
+  check|test)       shift; cmd_check "${1:?usage: ./kata check <n>}" ;;
+  hint)             shift; cmd_hint  "${1:?usage: ./kata hint <n>}" ;;
+  solve|solution)   shift; cmd_solve "${1:?usage: ./kata solve <n>}" ;;
+  reset|clean)      shift; cmd_reset "${1:-all}" ;;
+  doctor|check-env) cmd_doctor ;;
+  -h|--help|help)   usage ;;
+  *)                fail "Unknown command: $1"; usage; exit 1 ;;
+esac

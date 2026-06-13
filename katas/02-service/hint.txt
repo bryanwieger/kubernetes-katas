@@ -1,0 +1,5 @@
+A Service connects to Pods whose labels match its spec.selector.
+Run:  kubectl -n katas get pods --show-labels       (the Pods are app=api)
+Run:  kubectl -n katas get endpoints api            (shows <none> = no match)
+The Service's selector says app=api-server, which matches no Pod.
+Change the Service selector to app: api in broken.yaml, then ./kata check 2.

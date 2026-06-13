@@ -1,0 +1,24 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hello-web
+  namespace: katas
+  labels:
+    kata: "01"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: hello-web
+  template:
+    metadata:
+      labels:
+        app: hello-web
+        kata: "01"
+    spec:
+      containers:
+        - name: web
+          # ✅ A real, pullable tag.
+          image: nginx:1.27-alpine
+          ports:
+            - containerPort: 80

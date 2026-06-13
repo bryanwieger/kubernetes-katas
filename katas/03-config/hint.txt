@@ -1,0 +1,5 @@
+The Pod is in CreateContainerConfigError because it references a ConfigMap key
+that doesn't exist.
+See what keys really exist:  kubectl -n katas get cm greeter-config -o yaml
+The data has one key: 'greeting'. But the Pod asks for key 'greetingMessage'.
+In broken.yaml, change configMapKeyRef.key to 'greeting', then ./kata check 3.

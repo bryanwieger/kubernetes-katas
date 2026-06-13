@@ -1,0 +1,5 @@
+The Pods are Running but never Ready, so the Service has no Endpoints.
+Cause: the readinessProbe checks port 8080, but nginx serves on port 80.
+See it:  kubectl -n katas describe pod -l kata=05   (Events: "Readiness probe failed")
+In broken.yaml change readinessProbe.httpGet.port from 8080 to 80, then ./kata check 5.
+Remember: Running means the process is up; Ready means it's allowed to receive traffic.

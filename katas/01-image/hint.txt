@@ -1,0 +1,5 @@
+Run: kubectl -n katas describe pod -l kata=01  and read the Events.
+You'll see 'Failed to pull image ... nginx:1.27-alpinee'.
+Container image tags must exist in the registry. 'alpinee' is a typo.
+Valid tags include: nginx:1.27-alpine, nginx:1.27, nginx:latest.
+Fix the image: field in broken.yaml and run ./kata check 1.

@@ -1,0 +1,9 @@
+# kata runtime snapshots (regenerated on `./kata start`)
+katas/**/.orig.yaml
+
+# lavish-axi review sessions
+.lavish/
+
+# macOS / editor cruft
+.DS_Store
+*.swp

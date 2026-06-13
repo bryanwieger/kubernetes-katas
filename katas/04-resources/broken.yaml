@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cruncher
+  namespace: katas
+  labels:
+    kata: "04"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cruncher
+  template:
+    metadata:
+      labels:
+        app: cruncher
+        kata: "04"
+    spec:
+      containers:
+        - name: cruncher
+          image: nginx:1.27-alpine
+          resources:
+            requests:
+              cpu: "100m"
+              # 🐛 No node has 512 GiB of memory free. The scheduler can't place
+              #    this Pod, so it stays Pending. Lower it to something realistic.
+              memory: "512Gi"
+            limits:
+              memory: "512Gi"

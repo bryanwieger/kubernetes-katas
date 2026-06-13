@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cruncher
+  namespace: katas
+  labels:
+    kata: "04"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cruncher
+  template:
+    metadata:
+      labels:
+        app: cruncher
+        kata: "04"
+    spec:
+      containers:
+        - name: cruncher
+          image: nginx:1.27-alpine
+          resources:
+            requests:
+              cpu: "100m"
+              # ✅ A request a normal node can satisfy.
+              memory: "64Mi"
+            limits:
+              memory: "128Mi"
