@@ -1,0 +1,57 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: katas
+  labels:
+    kata: "12"
+spec:
+  # 🐛 A StatefulSet needs a HEADLESS Service (clusterIP: None) to give every Pod
+  #    a stable DNS name — web-0.web, web-1.web. This is a normal ClusterIP
+  #    Service: it load-balances to a single virtual IP, so the per-Pod DNS
+  #    identities a StatefulSet promises never resolve. Add clusterIP: None.
+  selector:
+    app: web
+  ports:
+    - port: 80
+      name: http
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: web
+  namespace: katas
+  labels:
+    kata: "12"
+spec:
+  serviceName: web
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+        kata: "12"
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.27-alpine
+          ports:
+            - containerPort: 80
+              name: http
+          volumeMounts:
+            - name: www
+              mountPath: /usr/share/nginx/html
+  volumeClaimTemplates:
+    - metadata:
+        name: www
+        labels:
+          kata: "12"
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: standard
+        resources:
+          requests:
+            storage: 1Gi

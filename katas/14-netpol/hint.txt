@@ -1,0 +1,8 @@
+The client can't reach 'web' because the egress NetworkPolicy blocks DNS. The
+rule allowing port 80 to web is there, but resolving the name 'web' needs DNS
+(port 53), which isn't allowed — so the lookup is dropped first.
+NOTE: enforcement needs a policy-aware CNI:  minikube start --cni=calico
+See it:  kubectl -n katas exec deploy/client -- wget -T3 -qO- http://web  ("bad address")
+In broken.yaml, add a second egress rule allowing UDP and TCP port 53 to
+kube-system (namespaceSelector kubernetes.io/metadata.name: kube-system).
+See solution.yaml for the exact shape. Then ./kata check 14.

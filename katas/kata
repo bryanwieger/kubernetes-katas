@@ -13,6 +13,7 @@
 #     ./kata hint  <n>            get a nudge
 #     ./kata solve <n>            apply the reference solution (reveal the answer)
 #     ./kata reset [<n>]          tear down one kata (or all of them)
+#     ./kata cleanup              end your session: delete everything + restore the puzzles
 #     ./kata doctor               verify the cluster + namespace are reachable
 #
 #  The file you edit for kata N lives at:  katas/<N-slug>/broken.yaml
@@ -29,6 +30,14 @@ KATAS=(
   "04-resources|Pending forever|Resource requests & scheduling"
   "05-probe|Running but unreachable|Readiness probes & health"
   "06-storage|Won't bind|PersistentVolumeClaims & StorageClasses"
+  "07-secret|The wrong key|Secrets & credential injection"
+  "08-rbac|Forbidden|ServiceAccounts & RBAC"
+  "09-node|Picky about nodes|Node labels, selectors & scheduling"
+  "10-daemonset|An agent on every node|DaemonSets & node coverage"
+  "11-job|Never finishes|Jobs, CronJobs & run-to-completion"
+  "12-statefulset|No stable identity|StatefulSets & headless Services"
+  "13-ingress|Routed to nowhere|Ingress & L7 HTTP routing"
+  "14-netpol|The DNS trap|NetworkPolicy & egress control"
 )
 
 dir_for()   { for k in "${KATAS[@]}"; do n="${k%%-*}"; [ "$n" = "$1" ] && { echo "${k%%|*}"; return 0; }; done; return 1; }
@@ -166,7 +175,7 @@ cmd_reset() {
   else
     local n; n="$(normalize "$1")"; local kd; kd="$(dir_for "$n")"
     info "Tearing down kata $n..."
-    kubectl -n "$NS" delete all,pvc,configmap,secret -l "kata=$n" --ignore-not-found >/dev/null 2>&1
+    kubectl -n "$NS" delete all,pvc,configmap,secret,serviceaccount,role,rolebinding,networkpolicy,ingress -l "kata=$n" --ignore-not-found >/dev/null 2>&1
     # Restore the original broken manifest if we snapshotted it (e.g. after solve/edits).
     if [ -n "$kd" ] && [ -f "$HERE/$kd/.orig.yaml" ]; then
       cp "$HERE/$kd/.orig.yaml" "$HERE/$kd/broken.yaml"
@@ -174,6 +183,28 @@ cmd_reset() {
     fi
     pass "Kata $n reset. Run ./kata start $1 to try again."
   fi
+}
+
+cmd_cleanup() {
+  rule; printf "%s\n" "${BOLD}  Wrapping up your study session${RESET}"; rule
+  info "Deleting namespace '$NS' and every resource in it..."
+  kubectl delete ns "$NS" --ignore-not-found --wait=false >/dev/null 2>&1
+  # Restore each kata's pristine puzzle and drop the runtime snapshot, so the
+  # dojo is fresh next time (broken.yaml may hold edits or a revealed solution).
+  local restored=0
+  for k in "${KATAS[@]}"; do
+    local d="${k%%|*}"
+    if [ -f "$HERE/$d/.orig.yaml" ]; then
+      cp "$HERE/$d/.orig.yaml" "$HERE/$d/broken.yaml"
+      rm -f "$HERE/$d/.orig.yaml"
+      restored=$((restored + 1))
+    fi
+  done
+  [ "$restored" -gt 0 ] && info "Restored $restored kata manifest(s) to their original puzzle."
+  echo
+  pass "All clean — the '$NS' namespace is gone and the puzzles are reset."
+  hint "Note: any cluster add-ons you enabled (e.g. the ingress addon) are left as-is."
+  printf "  Come back anytime:  ${CYAN}./kata start 1${RESET}\n\n"
 }
 
 cmd_doctor() {
@@ -192,7 +223,7 @@ cmd_doctor() {
   echo; pass "All set. ${CYAN}./kata list${RESET}"; echo
 }
 
-usage() { sed -n '3,20p' "$HERE/kata" | sed 's/^#//'; }
+usage() { sed -n '3,21p' "$HERE/kata" | sed 's/^#//'; }
 
 case "${1:-list}" in
   list|ls)          cmd_list ;;
@@ -200,7 +231,8 @@ case "${1:-list}" in
   check|test)       shift; cmd_check "${1:?usage: ./kata check <n>}" ;;
   hint)             shift; cmd_hint  "${1:?usage: ./kata hint <n>}" ;;
   solve|solution)   shift; cmd_solve "${1:?usage: ./kata solve <n>}" ;;
-  reset|clean)      shift; cmd_reset "${1:-all}" ;;
+  reset)            shift; cmd_reset "${1:-all}" ;;
+  cleanup|clean)    cmd_cleanup ;;
   doctor|check-env) cmd_doctor ;;
   -h|--help|help)   usage ;;
   *)                fail "Unknown command: $1"; usage; exit 1 ;;

@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge
+  namespace: katas
+  labels:
+    kata: "09"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: edge
+  template:
+    metadata:
+      labels:
+        app: edge
+        kata: "09"
+    spec:
+      nodeSelector:
+        # 🐛 nodeSelector is a hard requirement: the scheduler will only place
+        #    this Pod on a node carrying EVERY label here. No node is labelled
+        #    disktype=ssd, so the Pod can never be scheduled — it stays Pending.
+        #    List your nodes' real labels with: kubectl get nodes --show-labels
+        disktype: ssd
+      containers:
+        - name: edge
+          image: nginx:1.27-alpine
+          ports:
+            - containerPort: 80

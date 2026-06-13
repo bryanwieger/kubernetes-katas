@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+#
+#  test-katas — self-test the dojo against the live cluster.
+#
+#  Usage:
+#     ./test-katas                 test every kata
+#     ./test-katas 7 8 13          test only katas 7, 8 and 13
+#
+#  For each kata it runs the real CLI loop:
+#     start  → the BROKEN manifest's check must FAIL  (the puzzle is real)
+#     solve  → the SOLUTION's check must PASS          (the fix works)
+#     reset  → the original puzzle is restored
+#
+#  Exits 0 only if every tested kata passes both directions. Some katas need
+#  cluster setup (13 → ingress addon; 14 → a policy-enforcing CNI like Calico);
+#  those are reported as failures with a hint if the prerequisite is missing.
+#
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$HERE/_lib.sh"
+
+KATA="$HERE/kata"
+# How long a solved-state check may wait for the cluster to converge.
+export CHECK_TIMEOUT="${CHECK_TIMEOUT:-120}"
+# How long to let a broken state settle before asserting it fails.
+BROKEN_PROBE_TIMEOUT=10
+
+dir_for() { local g=("$HERE/$1-"*/); [ -d "${g[0]}" ] && printf '%s' "${g[0]%/}"; }
+
+# Build the target list: args (as numbers) or every NN-slug dir with a check.sh.
+targets=()
+if [ "$#" -gt 0 ]; then
+  for a in "$@"; do
+    n="$(printf '%02d' "$((10#$a))" 2>/dev/null)" || { fail "Not a kata number: '$a'"; exit 2; }
+    d="$(dir_for "$n")"
+    [ -n "$d" ] && [ -f "$d/check.sh" ] || { fail "No kata '$n' (looked for $HERE/$n-*/check.sh)"; exit 2; }
+    targets+=("$n")
+  done
+else
+  for d in "$HERE"/[0-9][0-9]-*/; do
+    [ -f "${d}check.sh" ] && targets+=("$(basename "$d" | cut -d- -f1)")
+  done
+fi
+
+rule
+printf "%s\n" "${BOLD}  Testing ${#targets[@]} kata(s) against namespace '$NS'${RESET}   ${DIM}(check timeout: ${CHECK_TIMEOUT}s)${RESET}"
+rule
+
+pass_count=0
+fail_count=0
+failed_list=()
+
+for n in "${targets[@]}"; do
+  d="$(dir_for "$n")"
+  name="$(basename "$d")"
+  printf "  ${BOLD}%s${RESET} %-22s " "$n" "${name#*-}"
+
+  # 1) Broken state must fail its own check.
+  "$KATA" start "$n" >/dev/null 2>&1
+  sleep 3
+  if NS="$NS" QUIET=1 CHECK_TIMEOUT="$BROKEN_PROBE_TIMEOUT" bash "$d/check.sh" >/dev/null 2>&1; then
+    broken="${YELLOW}broken-passed?${RESET}"   # puzzle isn't actually broken
+    broken_ok=0
+  else
+    broken="${GREEN}broken✗${RESET}"
+    broken_ok=1
+  fi
+
+  # 2) Solution must pass its check.
+  "$KATA" solve "$n" >/dev/null 2>&1
+  out="$("$KATA" check "$n" 2>&1)"
+  if [ "$(printf '%s' "$out" | grep -c '✓')" -gt 0 ] && \
+     NS="$NS" QUIET=1 CHECK_TIMEOUT=0 bash "$d/check.sh" >/dev/null 2>&1; then
+    solved="${GREEN}solved✓${RESET}"
+    solved_ok=1
+  else
+    solved="${RED}solved✗${RESET}"
+    solved_ok=0
+  fi
+
+  # 3) Restore the original puzzle.
+  "$KATA" reset "$n" >/dev/null 2>&1
+  if grep -q '🐛' "$d/broken.yaml" 2>/dev/null; then restored="${GREEN}restored✓${RESET}"; restored_ok=1
+  else restored="${RED}restored✗${RESET}"; restored_ok=0; fi
+
+  if [ "$broken_ok" = 1 ] && [ "$solved_ok" = 1 ] && [ "$restored_ok" = 1 ]; then
+    printf "%s  %s  %s\n" "$broken" "$solved" "$restored"
+    pass_count=$((pass_count + 1))
+  else
+    printf "%s  %s  %s  ${RED}${BOLD}FAIL${RESET}\n" "$broken" "$solved" "$restored"
+    fail_count=$((fail_count + 1))
+    failed_list+=("$n")
+    # Surface the hint lines from the failed check to explain why.
+    if [ "$solved_ok" != 1 ]; then
+      printf '%s\n' "$out" | grep -E '✗|↳' | sed 's/^/        /'
+    fi
+  fi
+done
+
+rule
+if [ "$fail_count" -eq 0 ]; then
+  pass "All $pass_count kata(s) passed."
+  echo
+  exit 0
+else
+  fail "$fail_count of $((pass_count + fail_count)) kata(s) failed: ${failed_list[*]}"
+  hint "Re-run a single one for detail:  ${CYAN}./kata start <n> && ./kata solve <n> && ./kata check <n>${RESET}"
+  echo
+  exit 1
+fi

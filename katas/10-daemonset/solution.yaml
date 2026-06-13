@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-agent
+  namespace: katas
+  labels:
+    kata: "10"
+spec:
+  selector:
+    matchLabels:
+      app: node-agent
+  template:
+    metadata:
+      labels:
+        app: node-agent
+        kata: "10"
+    spec:
+      nodeSelector:
+        # ✅ A label every Linux node carries, so the DaemonSet schedules a Pod
+        #    on each node. (Deleting the nodeSelector entirely also works — a
+        #    DaemonSet targets all schedulable nodes by default.)
+        kubernetes.io/os: linux
+      containers:
+        - name: agent
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'node agent up'; sleep 3600"]

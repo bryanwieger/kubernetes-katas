@@ -1,0 +1,10 @@
+The 'lister' Pod crashloops because its ServiceAccount may not list pods.
+Test authorization directly (no pod needed):
+  kubectl -n katas auth can-i list pods --as=system:serviceaccount:katas:pod-reader
+  → prints "no" while broken.
+See what the Role actually grants:
+  kubectl -n katas describe role pod-reader      (it covers configmaps, not pods)
+See the denial in the logs:
+  kubectl -n katas logs deploy/lister
+In broken.yaml, change the Role's rules.resources from ["configmaps"] to ["pods"],
+then ./kata check 8.

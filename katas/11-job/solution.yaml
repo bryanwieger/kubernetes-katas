@@ -1,0 +1,22 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: seed
+  namespace: katas
+  labels:
+    kata: "11"
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app: seed
+        kata: "11"
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: seed
+          image: busybox:1.36
+          # ✅ Does its work and EXITS 0. The Job records one success and reports
+          #    Complete.
+          command: ["sh", "-c", "echo 'seeding database...'; echo 'done'; exit 0"]

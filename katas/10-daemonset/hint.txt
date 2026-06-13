@@ -1,0 +1,7 @@
+The DaemonSet shows DESIRED 0 — its nodeSelector matches no node, so it targets
+zero nodes and runs nowhere.
+See it:           kubectl -n katas get ds node-agent
+See node labels:  kubectl get nodes --show-labels   (no node has the 'worker' label)
+A DaemonSet runs one Pod per MATCHING node; DESIRED = number of matching nodes.
+In broken.yaml, change the nodeSelector to kubernetes.io/os: linux (or delete it
+to run on every node), then ./kata check 10.

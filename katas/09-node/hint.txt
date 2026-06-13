@@ -1,0 +1,8 @@
+The Pod is Pending because its nodeSelector (disktype=ssd) matches no node.
+See node labels:  kubectl get nodes --show-labels
+See the reason:   kubectl -n katas describe pod -l kata=09   ("didn't match node selector")
+Fix options in broken.yaml's nodeSelector:
+  • target a label every node has:  kubernetes.io/os: linux
+  • or delete the nodeSelector block entirely
+  • or label a node:  kubectl label node <node-name> disktype=ssd
+Then ./kata check 9.

@@ -1,0 +1,9 @@
+The Ingress returns 503: the controller matched the rule but the backend port is
+wrong, so it has no healthy upstream.
+First, the controller must exist:  minikube addons enable ingress
+See the rule:   kubectl -n katas describe ingress web   (backend points at 8080)
+See the port:   kubectl -n katas get svc web            (the Service serves on 80)
+In broken.yaml, set the Ingress backend service port number to 80, then ./kata check 13.
+Manual test (works on any OS/driver, unlike the node IP):
+  kubectl -n ingress-nginx port-forward svc/ingress-nginx-controller 8080:80 &
+  curl -H 'Host: app.kata.test' http://127.0.0.1:8080/

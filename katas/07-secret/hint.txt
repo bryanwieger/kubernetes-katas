@@ -1,0 +1,6 @@
+The Pod is in CreateContainerConfigError because an env var references a Secret
+key that doesn't exist.
+See the error:   kubectl -n katas describe pod -l kata=07   (look for "couldn't find key")
+See the keys:    kubectl -n katas get secret db-credentials -o jsonpath='{.data}'
+The Secret defines 'username' and 'password' — but DB_PASS asks for 'db-password'.
+In broken.yaml, change that secretKeyRef.key to 'password', then ./kata check 7.

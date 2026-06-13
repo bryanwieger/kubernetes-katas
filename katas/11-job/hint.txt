@@ -1,0 +1,8 @@
+The Job shows COMPLETIONS 0/1 and never finishes: its command runs 'sleep
+infinity', so the container never exits and the Job stays Active forever.
+See it:    kubectl -n katas get job seed
+See it:    kubectl -n katas get pods -l app=seed   (Running, never Completed)
+A Job completes only when its container EXITS 0.
+In broken.yaml, change the command so it finishes — e.g.
+  ["sh", "-c", "echo seeding...; echo done; exit 0"]
+Then ./kata check 11. (The check recreates the Job for you — Job templates are immutable.)

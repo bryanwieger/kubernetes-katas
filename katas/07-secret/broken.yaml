@@ -1,0 +1,50 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db-credentials
+  namespace: katas
+  labels:
+    kata: "07"
+type: Opaque
+stringData:
+  username: appuser
+  password: s3cr3t-pa55
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  namespace: katas
+  labels:
+    kata: "07"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: app
+  template:
+    metadata:
+      labels:
+        app: app
+        kata: "07"
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo \"connecting as $DB_USER\"; sleep 3600"]
+          env:
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: username
+            - name: DB_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  # 🐛 The Secret 'db-credentials' has no key named 'db-password'.
+                  #    Its keys are 'username' and 'password'. A secretKeyRef to a
+                  #    missing key (optional unset → required) blocks the container
+                  #    from starting: the Pod sits in CreateContainerConfigError,
+                  #    never Ready.
+                  key: db-password

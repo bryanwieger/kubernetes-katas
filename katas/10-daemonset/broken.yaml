@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-agent
+  namespace: katas
+  labels:
+    kata: "10"
+spec:
+  selector:
+    matchLabels:
+      app: node-agent
+  template:
+    metadata:
+      labels:
+        app: node-agent
+        kata: "10"
+    spec:
+      nodeSelector:
+        # 🐛 A DaemonSet runs one Pod on every node that matches its nodeSelector.
+        #    No node carries node-role.kubernetes.io/worker, so it matches ZERO
+        #    nodes: desiredNumberScheduled is 0 and the agent runs nowhere.
+        node-role.kubernetes.io/worker: "true"
+      containers:
+        - name: agent
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'node agent up'; sleep 3600"]

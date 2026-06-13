@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge
+  namespace: katas
+  labels:
+    kata: "09"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: edge
+  template:
+    metadata:
+      labels:
+        app: edge
+        kata: "09"
+    spec:
+      nodeSelector:
+        # ✅ A built-in label every Linux node carries, so the scheduler can place
+        #    the Pod. (You could also delete the nodeSelector entirely, or label a
+        #    node: kubectl label node <name> disktype=ssd.)
+        kubernetes.io/os: linux
+      containers:
+        - name: edge
+          image: nginx:1.27-alpine
+          ports:
+            - containerPort: 80

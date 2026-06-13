@@ -1,0 +1,7 @@
+The StatefulSet's Pods run, but its Service is a normal ClusterIP Service, so the
+stable per-Pod DNS names (web-0.web, web-1.web) don't resolve.
+A StatefulSet needs a HEADLESS Service: spec.clusterIP set to None.
+See it:   kubectl -n katas get svc web        (it has a CLUSTER-IP; should be None)
+See PVCs: kubectl -n katas get pvc            (www-web-0, www-web-1 — one per Pod)
+In broken.yaml, add 'clusterIP: None' to the Service spec, then ./kata check 12.
+(The check recreates the Service for you — clusterIP is immutable.)
